@@ -93,6 +93,7 @@ export const tiposBloqueioApi = {
 export const funcionariosApi = {
   listar: () => api.get('/funcionarios'),
   buscar: (id) => api.get(`/funcionarios/${id}`),
+  autenticar: (dados) => api.post('/funcionarios/auth', dados),
   criar: (dados) => api.post('/funcionarios', dados),
   atualizar: (id, dados) => api.put(`/funcionarios/${id}`, dados),
   deletar: (id) => api.del(`/funcionarios/${id}`),

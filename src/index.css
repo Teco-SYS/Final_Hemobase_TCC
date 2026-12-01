@@ -1143,3 +1143,30 @@ input.campo-doador-erro {
   color: #8b1a2b !important;
   border-color: #e0a0a8 !important;
 }
+
+
+/* Ações de edição nas tabelas */
+.td-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+.btn-edit {
+  background: transparent;
+  border: 1px solid #8b1a2b;
+  color: #8b1a2b;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-edit:hover {
+  background: #8b1a2b;
+  color: #fff;
+}
+tr.row-editing {
+  background: #fdf6f7;
+}

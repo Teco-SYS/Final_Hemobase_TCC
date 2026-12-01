@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
-import { doadoresApi, situacoesApi, tiposBloqueioApi } from '../lib/api'
+import { doadoresApi, funcionariosApi, situacoesApi, tiposBloqueioApi } from '../lib/api'
 import { digits, formatDate, formatDatesInText, maskCpf } from '../lib/utils'
 
-export default function DoadoresBloqueados() {
+const AUTH_KEY = 'hemobanco_auth_bloqueios'
+
+function lerAuthBloqueios() {
+  try {
+    return JSON.parse(sessionStorage.getItem(AUTH_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+
+function DoadoresBloqueadosContent() {
   const [situacoes, setSituacoes] = useState([])
   const [doadores, setDoadores] = useState([])
   const [tiposBloqueio, setTiposBloqueio] = useState([])
@@ -10,11 +20,9 @@ export default function DoadoresBloqueados() {
   const [query, setQuery] = useState({ cpf: '', nome: '', motivo: '' })
   const [applied, setApplied] = useState({ cpf: '', nome: '', motivo: '' })
   const [form, setForm] = useState({
-    doador_id: '',
     tipo_bloqueio_id: '',
-    motivo: '',
+    motivo: 'Bloqueio temporário',
     data_limite: '',
-    descricao: 'Bloqueado temporariamente',
   })
   const [alert, setAlert] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -32,7 +40,10 @@ export default function DoadoresBloqueados() {
 
   useEffect(() => {
     carregar().catch((e) =>
-      setAlert({ kind: 'error', text: formatDatesInText(`API: ${e.message}. Suba o backend na porta 3000.`) })
+      setAlert({
+        kind: 'error',
+        text: formatDatesInText(`API: ${e.message}. Suba o backend na porta 3000.`),
+      })
     )
   }, [])
 
@@ -70,13 +81,6 @@ export default function DoadoresBloqueados() {
     return `${y}-${m}-${day}`
   }
 
-  function motivoDoTipo(tipo) {
-    if (!tipo) return ''
-    const descricao = String(tipo.descricao || '').toLowerCase()
-    const definitivo = tipo.prazo_dias == null || descricao.includes('definit') || descricao.includes('permanent')
-    return definitivo ? 'Bloqueio Definitivo' : 'Bloqueio Temporário'
-  }
-
   function onForm(field) {
     return (e) => {
       const value = e.target.value
@@ -86,49 +90,56 @@ export default function DoadoresBloqueados() {
           const tipo = tiposBloqueio.find((t) => String(t.id) === String(value))
           if (tipo && tipo.prazo_dias != null && tipo.prazo_dias !== '') {
             next.data_limite = addDaysIso(tipo.prazo_dias)
+            next.motivo = 'Bloqueio temporário'
           } else {
             next.data_limite = ''
+            next.motivo = 'Bloqueio definitivo'
           }
-          next.motivo = motivoDoTipo(tipo)
-          next.descricao = next.motivo === 'Bloqueio Definitivo' ? 'Bloqueado definitivamente' : 'Bloqueado temporariamente'
+        }
+        if (field === 'motivo') {
+          if (value === 'Bloqueio definitivo') {
+            next.data_limite = ''
+          } else if (value === 'Bloqueio temporário' && f.tipo_bloqueio_id) {
+            const tipo = tiposBloqueio.find((t) => String(t.id) === String(f.tipo_bloqueio_id))
+            if (tipo && tipo.prazo_dias != null && tipo.prazo_dias !== '') {
+              next.data_limite = addDaysIso(tipo.prazo_dias)
+            }
+          }
         }
         return next
       })
     }
   }
 
-  function onCpfChange(e) {
-    const value = maskCpf(e.target.value)
-    setCpfBusca(value)
-    const cpf = digits(value)
-    const encontrado = cpf.length === 11
-      ? doadores.find((d) => digits(d.cpf || '') === cpf)
-      : null
-    setForm((f) => ({ ...f, doador_id: encontrado ? String(encontrado.id) : '' }))
-  }
-
   async function submitAdd(e) {
     e.preventDefault()
     setAlert(null)
-    if (!form.doador_id || !form.tipo_bloqueio_id || !form.motivo) {
-      setAlert({ kind: 'error', text: 'Informe um CPF cadastrado e selecione o tipo de bloqueio.' })
+    if (!doadorEncontrado) {
+      setAlert({ kind: 'error', text: 'Informe um CPF de doador cadastrado (11 dígitos).' })
+      return
+    }
+    if (!form.tipo_bloqueio_id || !form.motivo) {
+      setAlert({ kind: 'error', text: 'Selecione o tipo de bloqueio e o motivo.' })
       return
     }
     setLoading(true)
     try {
       await situacoesApi.criar({
-        descricao: form.descricao,
+        descricao: form.motivo,
         tipo_bloqueio_id: Number(form.tipo_bloqueio_id),
         motivo: form.motivo,
-        data_limite: form.data_limite || null,
-        doador_id: Number(form.doador_id),
+        data_limite: form.motivo === 'Bloqueio definitivo' ? null : form.data_limite || null,
+        doador_id: Number(doadorEncontrado.id),
       })
       await carregar()
       setCpfBusca('')
-      setForm({ doador_id: '', tipo_bloqueio_id: '', motivo: '', data_limite: '', descricao: 'Bloqueado temporariamente' })
-      setAlert({ kind: 'success', text: 'Bloqueio registrado no banco (tabela situacoes).' })
+      setForm({ tipo_bloqueio_id: '', motivo: 'Bloqueio temporário', data_limite: '' })
+      setAlert({ kind: 'success', text: 'Bloqueio registrado no banco.' })
     } catch (err) {
-      setAlert({ kind: 'error', text: formatDatesInText(err.message || 'Erro ao bloquear doador.') })
+      setAlert({
+        kind: 'error',
+        text: formatDatesInText(err.message || 'Erro ao bloquear doador.'),
+      })
     } finally {
       setLoading(false)
     }
@@ -150,32 +161,51 @@ export default function DoadoresBloqueados() {
   }
   const tipoLabel = (id) => tiposBloqueio.find((t) => t.id === id)?.descricao || id
 
+  const cpfCompleto = digits(cpfBusca).length === 11
+  const textoDoador = !cpfCompleto
+    ? 'Digite o CPF completo'
+    : doadorEncontrado
+      ? doadorEncontrado.nome
+      : 'Doador não encontrado'
+
   return (
     <section className="page-section">
       <h2 className="page-title">Doadores bloqueados</h2>
       {alert ? <div className={`alert alert-${alert.kind} show`}>{alert.text}</div> : null}
 
       <div className="form-container bloqueio-card">
-        <h3 className="section-subtitle"><span className="i i-plus" /> Adicionar bloqueio (situações)</h3>
+        <h3 className="section-subtitle">
+          <span className="i i-plus" /> Adicionar bloqueio
+        </h3>
         <form onSubmit={submitAdd}>
-          <div className="form-group">
-            <label htmlFor="cpf-doador-bloqueio">Doador *</label>
-            <input
-              id="cpf-doador-bloqueio"
-              value={cpfBusca}
-              onChange={onCpfChange}
-              placeholder="Digite o CPF do doador..."
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={14}
-              required
-            />
-            {digits(cpfBusca).length === 11 && (
-              <small style={{ display: 'block', marginTop: 6, color: doadorEncontrado ? '#218838' : '#b02a37' }}>
-                {doadorEncontrado ? `Doador encontrado: ${doadorEncontrado.nome}` : 'Nenhum doador encontrado com este CPF.'}
-              </small>
-            )}
+          <div className="form-row">
+            <div className="form-group">
+              <label>CPF do doador *</label>
+              <input
+                value={cpfBusca}
+                onChange={(e) => setCpfBusca(maskCpf(e.target.value))}
+                placeholder="000.000.000-00"
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label>Doador</label>
+              <input
+                type="text"
+                value={textoDoador}
+                readOnly
+                disabled
+                className={
+                  cpfCompleto
+                    ? doadorEncontrado
+                      ? 'campo-doador-ok'
+                      : 'campo-doador-erro'
+                    : ''
+                }
+              />
+            </div>
           </div>
+
           <div className="form-row">
             <div className="form-group">
               <label>Tipo de bloqueio *</label>
@@ -183,26 +213,31 @@ export default function DoadoresBloqueados() {
                 <option value="">Selecione...</option>
                 {tiposBloqueio.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.descricao}{t.prazo_dias != null ? ` (${t.prazo_dias} dias)` : ''}
+                    {t.descricao}
+                    {t.prazo_dias != null ? ` (${t.prazo_dias} dias)` : ' (definitivo)'}
                   </option>
                 ))}
               </select>
             </div>
             <div className="form-group">
-              <label>Data limite <span style={{ fontWeight: 400, color: '#888' }}>(preenchida pelo tipo)</span></label>
-              <input type="date" value={form.data_limite} onChange={onForm('data_limite')} />
+              <label>Data limite</label>
+              <input
+                type="date"
+                value={form.data_limite}
+                onChange={onForm('data_limite')}
+                disabled={form.motivo === 'Bloqueio definitivo'}
+              />
             </div>
           </div>
+
           <div className="form-group">
-            <label htmlFor="motivo-bloqueio">Motivo *</label>
-            <input
-              id="motivo-bloqueio"
-              value={form.motivo}
-              onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))}
-              placeholder="Digite o motivo do bloqueio..."
-              required
-            />
+            <label>Motivo *</label>
+            <select value={form.motivo} onChange={onForm('motivo')} required>
+              <option value="Bloqueio temporário">Bloqueio temporário</option>
+              <option value="Bloqueio definitivo">Bloqueio definitivo</option>
+            </select>
           </div>
+
           <div className="form-actions">
             <button type="submit" className="btn btn-dark" disabled={loading || !doadorEncontrado}>
               {loading ? 'Salvando...' : 'Adicionar bloqueio'}
@@ -212,26 +247,51 @@ export default function DoadoresBloqueados() {
       </div>
 
       <div className="form-container bloqueio-card" style={{ marginTop: 20 }}>
-        <h3 className="section-subtitle"><span className="i i-search" /> Pesquisar</h3>
-        <form onSubmit={(e) => { e.preventDefault(); setApplied(query) }}>
+        <h3 className="section-subtitle">
+          <span className="i i-search" /> Pesquisar
+        </h3>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            setApplied(query)
+          }}
+        >
           <div className="form-row">
             <div className="form-group">
               <label>CPF</label>
-              <input value={query.cpf} onChange={(e) => setQuery({ ...query, cpf: maskCpf(e.target.value) })} />
+              <input
+                value={query.cpf}
+                onChange={(e) => setQuery({ ...query, cpf: maskCpf(e.target.value) })}
+              />
             </div>
             <div className="form-group">
               <label>Nome</label>
-              <input value={query.nome} onChange={(e) => setQuery({ ...query, nome: e.target.value })} />
+              <input
+                value={query.nome}
+                onChange={(e) => setQuery({ ...query, nome: e.target.value })}
+              />
             </div>
           </div>
           <div className="form-group">
             <label>Motivo</label>
-            <input value={query.motivo} onChange={(e) => setQuery({ ...query, motivo: e.target.value })} />
+            <input
+              value={query.motivo}
+              onChange={(e) => setQuery({ ...query, motivo: e.target.value })}
+            />
           </div>
           <div className="form-actions">
-            <button type="submit" className="btn btn-dark">Pesquisar</button>
-            <button type="button" className="btn btn-outline" style={{ marginLeft: 10 }}
-              onClick={() => { setQuery({ cpf: '', nome: '', motivo: '' }); setApplied({ cpf: '', nome: '', motivo: '' }) }}>
+            <button type="submit" className="btn btn-dark">
+              Pesquisar
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ marginLeft: 10 }}
+              onClick={() => {
+                setQuery({ cpf: '', nome: '', motivo: '' })
+                setApplied({ cpf: '', nome: '', motivo: '' })
+              }}
+            >
               Limpar
             </button>
           </div>
@@ -241,19 +301,40 @@ export default function DoadoresBloqueados() {
       <div className="table-container">
         <table>
           <thead>
-            <tr><th>Doador</th><th>Tipo bloqueio</th><th>Motivo</th><th>Data limite</th><th /></tr>
+            <tr>
+              <th>Doador</th>
+              <th>Tipo bloqueio</th>
+              <th>Motivo</th>
+              <th>Data limite</th>
+              <th />
+            </tr>
           </thead>
           <tbody>
             {filtrados.length === 0 ? (
-              <tr><td colSpan={5} className="text-center">Nenhum bloqueio encontrado.</td></tr>
+              <tr>
+                <td colSpan={5} className="text-center">
+                  Nenhum bloqueio encontrado.
+                </td>
+              </tr>
             ) : (
               filtrados.map((s) => (
                 <tr key={s.id}>
                   <td>{doadorLabel(s.doador_id)}</td>
-                  <td><span className="badge-motivo">{tipoLabel(s.tipo_bloqueio_id)}</span></td>
+                  <td>
+                    <span className="badge-motivo">{tipoLabel(s.tipo_bloqueio_id)}</span>
+                  </td>
                   <td>{s.motivo || s.descricao}</td>
                   <td>{s.data_limite ? formatDate(s.data_limite) : 'Indeterminado'}</td>
-                  <td><button type="button" className="btn-remover" title="Remover" onClick={() => remover(s.id)}><span className="i i-block" /></button></td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn-remover"
+                      title="Remover"
+                      onClick={() => remover(s.id)}
+                    >
+                      Excluir
+                    </button>
+                  </td>
                 </tr>
               ))
             )}
@@ -261,5 +342,94 @@ export default function DoadoresBloqueados() {
         </table>
       </div>
     </section>
+  )
+}
+
+export default function DoadoresBloqueados() {
+  const [auth, setAuth] = useState(() => lerAuthBloqueios())
+  const [matricula, setMatricula] = useState('')
+  const [senha, setSenha] = useState('')
+  const [erro, setErro] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function desbloquear(e) {
+    e.preventDefault()
+    setErro('')
+    setLoading(true)
+    try {
+      const user = await funcionariosApi.autenticar({
+        matricula: matricula.trim().toUpperCase(),
+        senha,
+        exigir_nivel: 2,
+      })
+      sessionStorage.setItem(AUTH_KEY, JSON.stringify(user))
+      setAuth(user)
+    } catch (err) {
+      setErro(err.message || 'Falha na autenticação.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function bloquearAcesso() {
+    sessionStorage.removeItem(AUTH_KEY)
+    setAuth(null)
+    setMatricula('')
+    setSenha('')
+  }
+
+  if (!auth) {
+    return (
+      <section className="page-section">
+        <h2 className="page-title">Doadores bloqueados</h2>
+        <p className="page-subtitle">
+          Área restrita a colaboradores com <strong>nível supervisor</strong>.
+        </p>
+        <div className="form-container" style={{ maxWidth: 420, margin: '24px auto' }}>
+          <h3 className="section-subtitle">Autenticação necessária</h3>
+          {erro ? <div className="alert alert-error show">{erro}</div> : null}
+          <form onSubmit={desbloquear}>
+            <div className="form-group">
+              <label>Matrícula do colaborador supervisor *</label>
+              <input
+                value={matricula}
+                onChange={(e) => setMatricula(e.target.value)}
+                placeholder="FUNC-0001"
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label>Senha *</label>
+              <input
+                type="password"
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                placeholder="••••••••"
+                required
+              />
+            </div>
+            <p style={{ fontSize: 12, color: '#888', marginBottom: 12 }}>
+              Acesso restrito a colaboradores com nível <strong>Supervisor</strong>.
+            </p>
+            <div className="form-actions">
+              <button type="submit" className="btn btn-dark" disabled={loading}>
+                {loading ? 'Validando...' : 'Entrar na área de bloqueios'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+    )
+  }
+
+  return (
+    <>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8, padding: '0 8px' }}>
+        <button type="button" className="btn btn-outline" onClick={bloquearAcesso}>
+          Encerrar acesso supervisor ({auth.nome})
+        </button>
+      </div>
+      <DoadoresBloqueadosContent />
+    </>
   )
 }

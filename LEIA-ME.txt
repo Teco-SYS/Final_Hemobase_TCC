@@ -1,0 +1,7 @@
+Hemobanco Frontend (React + Vite)
+
+npm install
+npm run dev
+→ http://localhost:5173
+
+API em http://localhost:3000

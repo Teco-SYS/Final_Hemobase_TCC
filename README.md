@@ -26,8 +26,11 @@ npm run dev
 
 | Aba | Como entrar |
 |-----|-------------|
-| **Hemocentro** | qualquer e-mail/senha (opcionalmente e-mail de uma instituição do seed) |
-| **Colaborador** | matrícula do seed: `FUNC-0001` … `FUNC-0004` (+ qualquer senha) |
+| **Hemocentro** | qualquer e-mail/senha (opcionalmente o e-mail da instituição cadastrada) |
+| **Colaborador** | matrícula cadastrada pelo Hemocentro na tela *Colaboradores* (+ qualquer senha) |
+
+> O banco começa **sem** doadores, colaboradores, doações ou bloqueios. Entre como Hemocentro,
+> cadastre o primeiro colaborador (nível **Supervisor**) e crie o restante pelo front.
 
 Colaborador é necessário para **registrar doações** (`funcionario_id`).
 

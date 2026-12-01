@@ -3,14 +3,14 @@ const NAV_BASE = [
 ]
 
 const NAV_EMPRESA = [
-  { id: 'cadastro-colaboradores', label: 'Cadastro de colaboradores', icon: 'i-user' },
+  { id: 'cadastro-colaboradores', label: 'Colaboradores', icon: 'i-user' },
   { id: 'doadores-bloqueados', label: 'Doadores bloqueados', icon: 'i-block' },
   { id: 'gerar-declaracoes', label: 'Gerar declarações', icon: 'i-doc' },
   { id: 'notificacoes', label: 'Notificações', icon: 'i-bell' },
 ]
 
 const NAV_COLABORADOR = [
-  { id: 'cadastro-doadores', label: 'Cadastro de doadores', icon: 'i-user' },
+  { id: 'cadastro-doadores', label: 'Cadastro de Usuário', icon: 'i-user' },
   { id: 'cadastro-doacao', label: 'Cadastro de doação', icon: 'i-cross' },
   { id: 'doadores-bloqueados', label: 'Doadores bloqueados', icon: 'i-block' },
   { id: 'gerar-declaracoes', label: 'Gerar declarações', icon: 'i-doc' },

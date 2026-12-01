@@ -20,26 +20,69 @@ export default function CadastroDoadores() {
   const [form, setForm] = useState(empty)
   const [tipos, setTipos] = useState([])
   const [lista, setLista] = useState([])
+  const [enderecos, setEnderecos] = useState([])
+  const [editId, setEditId] = useState(null)
+  const [editEnderecoId, setEditEnderecoId] = useState(null)
   const [alert, setAlert] = useState(null)
   const [loading, setLoading] = useState(false)
 
+  async function carregar() {
+    const [t, d, e] = await Promise.all([
+      tiposSanguineosApi.listar(),
+      doadoresApi.listar(),
+      enderecosApi.listar(),
+    ])
+    setTipos(t || [])
+    setLista(d || [])
+    setEnderecos(e || [])
+  }
+
   useEffect(() => {
-    Promise.all([tiposSanguineosApi.listar(), doadoresApi.listar()])
-      .then(([t, d]) => {
-        setTipos(t || [])
-        setLista(d || [])
-      })
-      .catch((e) => setAlert({ kind: 'error', text: `API: ${e.message}. Suba o backend (porta 3000).` }))
+    carregar().catch((e) =>
+      setAlert({ kind: 'error', text: `API: ${e.message}. Suba o backend (porta 3000).` })
+    )
   }, [])
 
   function onChange(field) {
     return (e) => {
       let value = e.target.value
       if (field === 'cpf') value = maskCpf(value)
-      if (field === 'cep') value = value.replace(/\D/g, '').slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2')
+      if (field === 'cep')
+        value = value
+          .replace(/\D/g, '')
+          .slice(0, 8)
+          .replace(/(\d{5})(\d)/, '$1-$2')
       if (field === 'estado') value = value.toUpperCase().slice(0, 2)
       setForm((f) => ({ ...f, [field]: value }))
     }
+  }
+
+  function cancelarEdicao() {
+    setEditId(null)
+    setEditEnderecoId(null)
+    setForm(empty)
+    setAlert(null)
+  }
+
+  function iniciarEdicao(doador) {
+    const end = enderecos.find((x) => x.id === doador.endereco_id) || {}
+    setEditId(doador.id)
+    setEditEnderecoId(doador.endereco_id || null)
+    setForm({
+      cpf: maskCpf(doador.cpf || ''),
+      nome: doador.nome || '',
+      sexo: doador.sexo || 'F',
+      tipo_sanguineo_id: doador.tipo_sanguineo_id ? String(doador.tipo_sanguineo_id) : '',
+      logradouro: end.logradouro || '',
+      numero: end.numero || '',
+      complemento: end.complemento || '',
+      bairro: end.bairro || '',
+      cidade: end.cidade || '',
+      estado: end.estado || 'SP',
+      cep: end.cep || '',
+    })
+    setAlert(null)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   async function submit(e) {
@@ -51,14 +94,25 @@ export default function CadastroDoadores() {
       setAlert({ kind: 'error', text: 'CPF deve ter 11 dígitos.' })
       return
     }
-    if (!form.nome || !form.tipo_sanguineo_id || !form.logradouro || !form.bairro || !form.cidade || !form.estado || !form.cep) {
-      setAlert({ kind: 'error', text: 'Preencha nome, tipo sanguíneo e endereço completo (logradouro, bairro, cidade, UF, CEP).' })
+    if (
+      !form.nome ||
+      !form.tipo_sanguineo_id ||
+      !form.logradouro ||
+      !form.bairro ||
+      !form.cidade ||
+      !form.estado ||
+      !form.cep
+    ) {
+      setAlert({
+        kind: 'error',
+        text: 'Preencha nome, tipo sanguíneo e endereço completo (logradouro, bairro, cidade, UF, CEP).',
+      })
       return
     }
 
     setLoading(true)
     try {
-      const endereco = await enderecosApi.criar({
+      const payloadEndereco = {
         logradouro: form.logradouro,
         numero: form.numero || null,
         complemento: form.complemento || null,
@@ -66,24 +120,64 @@ export default function CadastroDoadores() {
         cidade: form.cidade,
         estado: form.estado,
         cep: form.cep,
-      })
+      }
 
-      await doadoresApi.criar({
-        cpf: cpfDigits,
-        nome: form.nome.trim(),
-        sexo: form.sexo,
-        tipo_sanguineo_id: Number(form.tipo_sanguineo_id),
-        endereco_id: endereco.id,
-      })
+      if (editId) {
+        let enderecoId = editEnderecoId
+        if (enderecoId) {
+          await enderecosApi.atualizar(enderecoId, payloadEndereco)
+        } else {
+          const novoEnd = await enderecosApi.criar(payloadEndereco)
+          enderecoId = novoEnd.id
+        }
 
-      const atualizada = await doadoresApi.listar()
-      setLista(atualizada || [])
-      setForm(empty)
-      setAlert({ kind: 'success', text: 'Doador cadastrado no banco com sucesso!' })
+        await doadoresApi.atualizar(editId, {
+          cpf: cpfDigits,
+          nome: form.nome.trim(),
+          sexo: form.sexo,
+          tipo_sanguineo_id: Number(form.tipo_sanguineo_id),
+          endereco_id: enderecoId,
+        })
+
+        setAlert({ kind: 'success', text: 'Doador atualizado no banco!' })
+      } else {
+        const endereco = await enderecosApi.criar(payloadEndereco)
+        await doadoresApi.criar({
+          cpf: cpfDigits,
+          nome: form.nome.trim(),
+          sexo: form.sexo,
+          tipo_sanguineo_id: Number(form.tipo_sanguineo_id),
+          endereco_id: endereco.id,
+        })
+        setAlert({ kind: 'success', text: 'Doador cadastrado no banco!' })
+      }
+
+      await carregar()
+      cancelarEdicao()
     } catch (err) {
-      setAlert({ kind: 'error', text: err.message || 'Erro ao cadastrar doador.' })
+      setAlert({ kind: 'error', text: err.message || 'Erro ao salvar doador.' })
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function remover(id) {
+    const doador = lista.find((d) => d.id === id)
+    const nome = doador?.nome || `#${id}`
+    if (
+      !window.confirm(
+        `Excluir o doador "${nome}"?\n\nTambém serão removidas doações e bloqueios ligados a ele.`
+      )
+    ) {
+      return
+    }
+    try {
+      await doadoresApi.deletar(id)
+      if (editId === id) cancelarEdicao()
+      await carregar()
+      setAlert({ kind: 'success', text: `Doador "${nome}" excluído do banco.` })
+    } catch (err) {
+      setAlert({ kind: 'error', text: err.message || 'Não foi possível excluir o doador.' })
     }
   }
 
@@ -95,11 +189,25 @@ export default function CadastroDoadores() {
       {alert ? <div className={`alert alert-${alert.kind} show`}>{alert.text}</div> : null}
 
       <div className="form-container">
+        {editId ? (
+          <p className="page-subtitle" style={{ marginBottom: 12 }}>
+            Editando doador #{editId} —{' '}
+            <button type="button" className="btn btn-outline" onClick={cancelarEdicao}>
+              Cancelar edição
+            </button>
+          </p>
+        ) : null}
+
         <form onSubmit={submit}>
           <div className="form-row">
             <div className="form-group">
               <label>CPF *</label>
-              <input value={form.cpf} onChange={onChange('cpf')} placeholder="000.000.000-00" required />
+              <input
+                value={form.cpf}
+                onChange={onChange('cpf')}
+                placeholder="000.000.000-00"
+                required
+              />
             </div>
             <div className="form-group">
               <label>Sexo *</label>
@@ -120,16 +228,22 @@ export default function CadastroDoadores() {
             <select value={form.tipo_sanguineo_id} onChange={onChange('tipo_sanguineo_id')} required>
               <option value="">Selecione...</option>
               {tipos.map((t) => (
-                <option key={t.id} value={t.id}>{t.descricao}</option>
+                <option key={t.id} value={t.id}>
+                  {t.descricao}
+                </option>
               ))}
             </select>
           </div>
 
-          <h3 className="section-subtitle" style={{ marginTop: 12 }}>Endereço</h3>
+          <h3 className="section-subtitle" style={{ marginTop: 16 }}>
+            Endereço
+          </h3>
+
           <div className="form-group">
             <label>Logradouro *</label>
             <input value={form.logradouro} onChange={onChange('logradouro')} required />
           </div>
+
           <div className="form-row">
             <div className="form-group">
               <label>Número</label>
@@ -140,6 +254,7 @@ export default function CadastroDoadores() {
               <input value={form.complemento} onChange={onChange('complemento')} />
             </div>
           </div>
+
           <div className="form-row">
             <div className="form-group">
               <label>Bairro *</label>
@@ -150,48 +265,93 @@ export default function CadastroDoadores() {
               <input value={form.cidade} onChange={onChange('cidade')} required />
             </div>
           </div>
+
           <div className="form-row">
             <div className="form-group">
               <label>UF *</label>
-              <input value={form.estado} onChange={onChange('estado')} maxLength={2} required />
+              <input value={form.estado} onChange={onChange('estado')} required />
             </div>
             <div className="form-group">
               <label>CEP *</label>
-              <input value={form.cep} onChange={onChange('cep')} placeholder="00000-000" required />
+              <input
+                value={form.cep}
+                onChange={onChange('cep')}
+                placeholder="00000-000"
+                required
+              />
             </div>
           </div>
 
           <div className="form-actions">
             <button type="submit" className="btn btn-dark" disabled={loading}>
-              {loading ? 'Salvando...' : 'Cadastrar no banco'}
+              {loading
+                ? 'Salvando...'
+                : editId
+                  ? 'Salvar alterações'
+                  : 'Cadastrar no banco'}
             </button>
+            {editId ? (
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ marginLeft: 10 }}
+                onClick={cancelarEdicao}
+              >
+                Cancelar
+              </button>
+            ) : null}
           </div>
         </form>
       </div>
 
-      <h3 className="page-title" style={{ marginTop: 32, fontSize: 18 }}>Doadores no banco</h3>
+      <h3 className="page-title" style={{ marginTop: 32, fontSize: 18 }}>
+        Doadores no banco
+      </h3>
       <div className="table-container">
         <table>
           <thead>
             <tr>
               <th>ID</th>
-              <th>CPF</th>
               <th>Nome</th>
+              <th>CPF</th>
               <th>Sexo</th>
-              <th>Tipo sanguíneo</th>
+              <th>Tipo</th>
+              <th />
             </tr>
           </thead>
           <tbody>
             {lista.length === 0 ? (
-              <tr><td colSpan={5} className="text-center">Nenhum doador cadastrado.</td></tr>
+              <tr>
+                <td colSpan={6} className="text-center">
+                  Nenhum doador cadastrado.
+                </td>
+              </tr>
             ) : (
               lista.map((d) => (
-                <tr key={d.id}>
+                <tr key={d.id} className={editId === d.id ? 'row-editing' : ''}>
                   <td>{d.id}</td>
-                  <td>{d.cpf}</td>
                   <td>{d.nome}</td>
+                  <td>{maskCpf(d.cpf)}</td>
                   <td>{d.sexo}</td>
                   <td>{tipoLabel(d.tipo_sanguineo_id)}</td>
+                  <td className="td-actions">
+                    <button
+                      type="button"
+                      className="btn-edit"
+                      title="Editar"
+                      onClick={() => iniciarEdicao(d)}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-remover"
+                      title="Excluir doador"
+                      onClick={() => remover(d.id)}
+                    >
+                      Excluir
+                    </button>
+                  </td>
                 </tr>
               ))
             )}

@@ -58,7 +58,7 @@ export default function Login({ onLogin }) {
         (f) => String(f.matricula).toUpperCase() === matricula.trim().toUpperCase()
       )
       if (!func) {
-        setError('Matrícula não encontrada no banco. Ex.: FUNC-0001')
+        setError('Matrícula não encontrada. Peça ao Hemocentro para cadastrá-la.')
         return
       }
       const user = {
@@ -165,7 +165,7 @@ export default function Login({ onLogin }) {
                 />
               </div>
               <p style={{ fontSize: 12, color: '#888', marginBottom: 12 }}>
-                Use uma matrícula do seed: FUNC-0001, FUNC-0002, FUNC-0003 ou FUNC-0004
+                Use a matrícula cadastrada pelo Hemocentro.
               </p>
               <button type="submit" className="btn-primary" disabled={loading}>
                 {loading ? 'Validando...' : 'Entrar como Colaborador'}
