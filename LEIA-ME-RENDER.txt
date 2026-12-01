@@ -1,0 +1,19 @@
+Hemobanco Frontend — pronto para Render
+
+=== LOCAL ===
+npm install
+npm run dev
+→ http://localhost:5173
+API local em http://localhost:3000
+
+=== RENDER (Static Site) ===
+Build Command:
+  npm install && npm run build
+
+Publish Directory:
+  dist
+
+Environment (obrigatório no build):
+  VITE_API_URL=https://sua-api.onrender.com
+
+Sem VITE_API_URL o front em produção não sabe onde está a API.

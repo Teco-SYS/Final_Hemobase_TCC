@@ -9,7 +9,17 @@
  * - situacoes (bloqueios): descricao, tipo_bloqueio_id, motivo, data_limite, doador_id
  */
 
-const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000' : 'http://localhost:3000')
+// Local: http://localhost:3000
+// Produção (Render): defina VITE_API_URL no build, ex.: https://hemobanco-api.onrender.com
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV ? 'http://localhost:3000' : '')
+
+if (!API_URL && !import.meta.env.DEV) {
+  console.warn(
+    '[Hemobanco] VITE_API_URL não definida no build. Configure no Render (Static Site → Environment).'
+  )
+}
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_URL}${path}`, {
