@@ -85,6 +85,7 @@ export const doacoesApi = {
 export const situacoesApi = {
   listar: () => api.get('/situacoes'),
   criar: (dados) => api.post('/situacoes', dados),
+  atualizar: (id, dados) => api.put(`/situacoes/${id}`, dados),
   deletar: (id) => api.del(`/situacoes/${id}`),
 }
 

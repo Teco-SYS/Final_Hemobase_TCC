@@ -12,6 +12,11 @@ function lerAuthBloqueios() {
   }
 }
 
+const FORM_VAZIO = { tipo_bloqueio_id: '', motivo: '', data_limite: '' }
+
+// prazo_dias nulo = bloqueio definitivo
+const ehDefinitivo = (tipo) => !tipo || tipo.prazo_dias == null || tipo.prazo_dias === ''
+
 function DoadoresBloqueadosContent() {
   const [situacoes, setSituacoes] = useState([])
   const [doadores, setDoadores] = useState([])
@@ -19,11 +24,8 @@ function DoadoresBloqueadosContent() {
   const [cpfBusca, setCpfBusca] = useState('')
   const [query, setQuery] = useState({ cpf: '', nome: '', motivo: '' })
   const [applied, setApplied] = useState({ cpf: '', nome: '', motivo: '' })
-  const [form, setForm] = useState({
-    tipo_bloqueio_id: '',
-    motivo: 'Bloqueio temporário',
-    data_limite: '',
-  })
+  const [form, setForm] = useState(FORM_VAZIO)
+  const [editId, setEditId] = useState(null)
   const [alert, setAlert] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -52,6 +54,14 @@ function DoadoresBloqueadosContent() {
     if (cpf.length !== 11) return null
     return doadores.find((d) => digits(d.cpf || '') === cpf) || null
   }, [cpfBusca, doadores])
+
+  const tipoSelecionado = useMemo(
+    () => tiposBloqueio.find((t) => String(t.id) === String(form.tipo_bloqueio_id)) || null,
+    [tiposBloqueio, form.tipo_bloqueio_id]
+  )
+  const definitivoSelecionado = !!tipoSelecionado && ehDefinitivo(tipoSelecionado)
+  const tiposTemporarios = tiposBloqueio.filter((t) => !ehDefinitivo(t))
+  const tiposDefinitivos = tiposBloqueio.filter((t) => ehDefinitivo(t))
 
   const bloqueios = useMemo(
     () => (situacoes || []).filter((s) => s.tipo_bloqueio_id != null),
@@ -88,27 +98,38 @@ function DoadoresBloqueadosContent() {
         const next = { ...f, [field]: value }
         if (field === 'tipo_bloqueio_id') {
           const tipo = tiposBloqueio.find((t) => String(t.id) === String(value))
-          if (tipo && tipo.prazo_dias != null && tipo.prazo_dias !== '') {
-            next.data_limite = addDaysIso(tipo.prazo_dias)
-            next.motivo = 'Bloqueio temporário'
+          if (tipo) {
+            // data limite automática pelo prazo do tipo (definitivo = sem data)
+            next.data_limite = ehDefinitivo(tipo) ? '' : addDaysIso(tipo.prazo_dias)
+            // sugere o motivo com a descrição do tipo; o usuário pode editar depois
+            next.motivo = tipo.descricao
           } else {
             next.data_limite = ''
-            next.motivo = 'Bloqueio definitivo'
-          }
-        }
-        if (field === 'motivo') {
-          if (value === 'Bloqueio definitivo') {
-            next.data_limite = ''
-          } else if (value === 'Bloqueio temporário' && f.tipo_bloqueio_id) {
-            const tipo = tiposBloqueio.find((t) => String(t.id) === String(f.tipo_bloqueio_id))
-            if (tipo && tipo.prazo_dias != null && tipo.prazo_dias !== '') {
-              next.data_limite = addDaysIso(tipo.prazo_dias)
-            }
           }
         }
         return next
       })
     }
+  }
+
+  function iniciarEdicao(s) {
+    const doador = doadores.find((d) => d.id === s.doador_id)
+    setEditId(s.id)
+    setCpfBusca(maskCpf(doador?.cpf || ''))
+    setForm({
+      tipo_bloqueio_id: s.tipo_bloqueio_id ? String(s.tipo_bloqueio_id) : '',
+      motivo: s.motivo || s.descricao || '',
+      data_limite: s.data_limite ? String(s.data_limite).slice(0, 10) : '',
+    })
+    setAlert(null)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function cancelarEdicao() {
+    setEditId(null)
+    setCpfBusca('')
+    setForm(FORM_VAZIO)
+    setAlert(null)
   }
 
   async function submitAdd(e) {
@@ -118,27 +139,47 @@ function DoadoresBloqueadosContent() {
       setAlert({ kind: 'error', text: 'Informe um CPF de doador cadastrado (11 dígitos).' })
       return
     }
-    if (!form.tipo_bloqueio_id || !form.motivo) {
-      setAlert({ kind: 'error', text: 'Selecione o tipo de bloqueio e o motivo.' })
+    if (!form.tipo_bloqueio_id) {
+      setAlert({ kind: 'error', text: 'Selecione o tipo de bloqueio.' })
       return
     }
+    const motivo = form.motivo.trim() || tipoSelecionado?.descricao || ''
+    if (!motivo) {
+      setAlert({ kind: 'error', text: 'Informe o motivo do bloqueio.' })
+      return
+    }
+    if (!definitivoSelecionado && !form.data_limite) {
+      setAlert({ kind: 'error', text: 'Informe a data limite do bloqueio temporário.' })
+      return
+    }
+
+    const payload = {
+      descricao: motivo.slice(0, 50),
+      tipo_bloqueio_id: Number(form.tipo_bloqueio_id),
+      motivo: motivo.slice(0, 200),
+      data_limite: definitivoSelecionado ? null : form.data_limite,
+      doador_id: Number(doadorEncontrado.id),
+    }
+
     setLoading(true)
     try {
-      await situacoesApi.criar({
-        descricao: form.motivo,
-        tipo_bloqueio_id: Number(form.tipo_bloqueio_id),
-        motivo: form.motivo,
-        data_limite: form.motivo === 'Bloqueio definitivo' ? null : form.data_limite || null,
-        doador_id: Number(doadorEncontrado.id),
-      })
+      if (editId) {
+        await situacoesApi.atualizar(editId, payload)
+      } else {
+        await situacoesApi.criar(payload)
+      }
       await carregar()
+      setEditId(null)
       setCpfBusca('')
-      setForm({ tipo_bloqueio_id: '', motivo: 'Bloqueio temporário', data_limite: '' })
-      setAlert({ kind: 'success', text: 'Bloqueio registrado no banco.' })
+      setForm(FORM_VAZIO)
+      setAlert({
+        kind: 'success',
+        text: editId ? 'Bloqueio atualizado.' : 'Bloqueio registrado no banco.',
+      })
     } catch (err) {
       setAlert({
         kind: 'error',
-        text: formatDatesInText(err.message || 'Erro ao bloquear doador.'),
+        text: formatDatesInText(err.message || 'Erro ao salvar bloqueio.'),
       })
     } finally {
       setLoading(false)
@@ -148,6 +189,7 @@ function DoadoresBloqueadosContent() {
   async function remover(id) {
     try {
       await situacoesApi.deletar(id)
+      if (editId === id) cancelarEdicao()
       await carregar()
       setAlert({ kind: 'success', text: 'Bloqueio removido.' })
     } catch (err) {
@@ -175,7 +217,7 @@ function DoadoresBloqueadosContent() {
 
       <div className="form-container bloqueio-card">
         <h3 className="section-subtitle">
-          <span className="i i-plus" /> Adicionar bloqueio
+          <span className="i i-plus" /> {editId ? `Editar bloqueio #${editId}` : 'Adicionar bloqueio'}
         </h3>
         <form onSubmit={submitAdd}>
           <div className="form-row">
@@ -185,6 +227,7 @@ function DoadoresBloqueadosContent() {
                 value={cpfBusca}
                 onChange={(e) => setCpfBusca(maskCpf(e.target.value))}
                 placeholder="000.000.000-00"
+                disabled={!!editId}
                 required
               />
             </div>
@@ -211,12 +254,20 @@ function DoadoresBloqueadosContent() {
               <label>Tipo de bloqueio *</label>
               <select value={form.tipo_bloqueio_id} onChange={onForm('tipo_bloqueio_id')} required>
                 <option value="">Selecione...</option>
-                {tiposBloqueio.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.descricao}
-                    {t.prazo_dias != null ? ` (${t.prazo_dias} dias)` : ' (definitivo)'}
-                  </option>
-                ))}
+                <optgroup label="Temporários">
+                  {tiposTemporarios.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.descricao} ({t.prazo_dias} dias)
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Definitivos">
+                  {tiposDefinitivos.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.descricao}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
             <div className="form-group">
@@ -225,23 +276,42 @@ function DoadoresBloqueadosContent() {
                 type="date"
                 value={form.data_limite}
                 onChange={onForm('data_limite')}
-                disabled={form.motivo === 'Bloqueio definitivo'}
+                disabled={definitivoSelecionado}
               />
+              {definitivoSelecionado ? (
+                <p style={{ fontSize: 12, color: '#888', marginTop: 4 }}>
+                  Bloqueio definitivo: sem data limite.
+                </p>
+              ) : null}
             </div>
           </div>
 
           <div className="form-group">
             <label>Motivo *</label>
-            <select value={form.motivo} onChange={onForm('motivo')} required>
-              <option value="Bloqueio temporário">Bloqueio temporário</option>
-              <option value="Bloqueio definitivo">Bloqueio definitivo</option>
-            </select>
+            <input
+              type="text"
+              value={form.motivo}
+              onChange={onForm('motivo')}
+              maxLength={200}
+              placeholder="Descreva o motivo do bloqueio"
+              required
+            />
           </div>
 
           <div className="form-actions">
             <button type="submit" className="btn btn-dark" disabled={loading || !doadorEncontrado}>
-              {loading ? 'Salvando...' : 'Adicionar bloqueio'}
+              {loading ? 'Salvando...' : editId ? 'Salvar alterações' : 'Adicionar bloqueio'}
             </button>
+            {editId ? (
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ marginLeft: 10 }}
+                onClick={cancelarEdicao}
+              >
+                Cancelar
+              </button>
+            ) : null}
           </div>
         </form>
       </div>
@@ -318,14 +388,22 @@ function DoadoresBloqueadosContent() {
               </tr>
             ) : (
               filtrados.map((s) => (
-                <tr key={s.id}>
+                <tr key={s.id} className={editId === s.id ? 'row-editing' : ''}>
                   <td>{doadorLabel(s.doador_id)}</td>
                   <td>
                     <span className="badge-motivo">{tipoLabel(s.tipo_bloqueio_id)}</span>
                   </td>
                   <td>{s.motivo || s.descricao}</td>
                   <td>{s.data_limite ? formatDate(s.data_limite) : 'Indeterminado'}</td>
-                  <td>
+                  <td className="td-actions">
+                    <button
+                      type="button"
+                      className="btn-edit"
+                      title="Editar"
+                      onClick={() => iniciarEdicao(s)}
+                    >
+                      Editar
+                    </button>
                     <button
                       type="button"
                       className="btn-remover"
