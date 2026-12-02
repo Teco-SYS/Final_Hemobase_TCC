@@ -162,13 +162,18 @@ export default function CadastroColaboradores() {
             <div className="form-group">
               <label>Instituição *</label>
               <select value={form.instituicao_id} onChange={onChange('instituicao_id')} required>
-                <option value="">Selecione...</option>
+                <option value="">Selecione o hemocentro...</option>
                 {instituicoes.map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.nome}
                   </option>
                 ))}
               </select>
+              {instituicoes.length === 0 ? (
+                <p style={{ fontSize: 12, color: '#8b1a2b', marginTop: 6 }}>
+                  Nenhum hemocentro no banco. Reinicie a API (ela cria os padrão) ou rode: npx knex seed:run
+                </p>
+              ) : null}
             </div>
           </div>
 
