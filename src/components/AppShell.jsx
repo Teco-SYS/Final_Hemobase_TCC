@@ -69,7 +69,7 @@ export default function AppShell({ user, page, onNavigate, onLogout, children })
             <span className="badge">39 Municípios</span>
           </div>
           <div className="brand">
-            <img class="img-icon img-lg" src="img/emo-removebg-preview.png" alt="Logo"/> Hemobanco
+            <img class="img-icon img-lg" src="img/emo-removebg-preview.png" alt="Logo"/> Hemobase
           </div>
         </header>
         <div className="content-area">{children}</div>
