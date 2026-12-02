@@ -81,7 +81,7 @@ export default function Login({ onLogin }) {
     <div className="login-page">
       <div className="login-container">
         <div className="login-visual">
-          <img className="login-visual-img" src={"/img/Banner doação.png"} alt="Hemobanco" />
+          <img className="login-visual-img" src={"/img/Banner de Doação de Sangue.png"} alt="Hemobanco" />
           <div className="login-visual-overlay" />
         </div>
 
