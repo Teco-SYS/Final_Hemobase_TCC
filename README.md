@@ -1,46 +1,121 @@
-# Hemobanco (React) + API SQLite
+[README_Hemobanco_Frontend.md](https://github.com/user-attachments/files/35718822/README_Hemobanco_Frontend.md)
+# Hemobase — Frontend
 
-Frontend React/Vite integrado à API Express + SQLite do TCC.
+Interface web do sistema **Hemobase**, projeto de TCC voltado ao apoio de rotinas de cadastro e gerenciamento relacionadas à doação de sangue. O frontend foi desenvolvido com React e Vite e se comunica com a API do projeto.
 
-## Subir o backend (obrigatório)
+## Tecnologias
 
-```bash
-cd hemobanco-tcc-main   # pasta da API
-npm install
-npx knex migrate:latest
-npx knex seed:run
-npm run dev
-# API em http://localhost:3000
+- React 19
+- JavaScript (ES Modules)
+- Vite 6
+- CSS
+- Fetch API para comunicação com o backend
+
+## Funcionalidades e telas
+
+A interface contém páginas e componentes para:
+
+- Login e acesso ao sistema
+- Painel principal
+- Cadastro e consulta de doadores
+- Cadastro de colaboradores
+- Registro de doações
+- Consulta e gerenciamento de doadores bloqueados
+- Declarações
+- Notificações
+- Visualização de mapa/região atendida
+
+As operações que dependem de persistência são realizadas pela API Hemobanco.
+
+## Estrutura principal
+
+```text
+src/
+├── App.jsx
+├── main.jsx
+├── index.css
+├── components/       # Componentes reutilizáveis e estrutura da aplicação
+├── pages/            # Telas e funcionalidades
+└── lib/
+    ├── api.js        # Cliente e funções de acesso à API
+    ├── storage.js    # Utilidades de armazenamento local
+    └── utils.js      # Funções auxiliares
+
+public/
+└── img/              # Imagens e recursos estáticos
 ```
 
-## Subir o frontend
+## Pré-requisitos
+
+- Node.js 18 ou superior
+- npm
+- API Hemobanco configurada e em execução
+
+## Instalação e execução local
+
+Clone o repositório e entre na pasta do frontend:
 
 ```bash
-cd hemobanco-react-app
+git clone <URL_DO_REPOSITORIO>
+cd <PASTA_DO_FRONTEND>
 npm install
 npm run dev
-# http://localhost:5173
 ```
 
-## Login
+O Vite disponibiliza a aplicação, por padrão, em:
 
-| Aba | Como entrar |
-|-----|-------------|
-| **Hemocentro** | qualquer e-mail/senha (opcionalmente o e-mail da instituição cadastrada) |
-| **Colaborador** | matrícula cadastrada pelo Hemocentro na tela *Colaboradores* (+ qualquer senha) |
+`http://localhost:5173`
 
-> O banco começa **sem** doadores, colaboradores, doações ou bloqueios. Entre como Hemocentro,
-> cadastre o primeiro colaborador (nível **Supervisor**) e crie o restante pelo front.
+Para gerar a versão de produção:
 
-Colaborador é necessário para **registrar doações** (`funcionario_id`).
+```bash
+npm run build
+```
 
-## Alinhamento com o banco
+Para testar localmente o build:
 
-| Tela front | Tabelas API |
-|------------|-------------|
-| Cadastro de doadores | `enderecos` + `doadores` (+ `tipos_sanguineos`) |
-| Cadastro de doação | `doacoes` (valida bloqueio e intervalo no backend) |
-| Doadores bloqueados | `situacoes` com `tipo_bloqueio_id` |
-| Login colaborador | `funcionarios` por `matricula` |
+```bash
+npm run preview
+```
 
-CPF no banco: **11 dígitos sem máscara**. Tipo sanguíneo: `A+`, `A-`, etc. (não separado de RH).
+## Configuração da API
+
+Em desenvolvimento, o cliente utiliza por padrão:
+
+`http://localhost:3000`
+
+Para apontar o frontend para outra API, crie um arquivo `.env` na raiz do projeto e defina:
+
+```env
+VITE_API_URL=http://localhost:3000
+```
+
+Em produção, configure `VITE_API_URL` com a URL pública do backend **antes de executar o build**. Exemplo:
+
+```env
+VITE_API_URL=https://sua-api.onrender.com
+```
+
+A variável é incorporada ao bundle durante a compilação. Se ela não estiver configurada em produção, o frontend não terá um endereço de API definido.
+
+## Executar frontend e backend juntos
+
+1. Inicie o backend Hemobase em sua pasta, seguindo o README do repositório da API.
+2. Confirme que a API está respondendo em `http://localhost:3000`.
+3. Instale as dependências deste frontend e execute `npm run dev`.
+
+## Deploy no Render
+
+Crie um **Static Site** para este repositório:
+
+- **Build Command:** `npm install && npm run build`
+- **Publish Directory:** `dist`
+- **Environment Variable:** `VITE_API_URL` com a URL da API publicada
+
+## Observação
+
+Este repositório contém a interface frontend. O banco de dados, as migrations e os endpoints REST ficam no repositório backend/API do Hemobase.
+
+## Licença
+
+Projeto desenvolvido para fins acadêmicos. Consulte o responsável pelo repositório antes de reutilizar ou distribuir o código.
